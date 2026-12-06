@@ -1,0 +1,180 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  BILLING_ADMIN
+  ACCOUNT_MANAGER
+}
+
+enum BillingCycle {
+  MONTHLY
+  ANNUAL
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PAID
+  VOID
+}
+
+enum HistoryEventType {
+  CREATED
+  STATUS_CHANGED
+  DUE_DATE_CHANGED
+  CREDIT_NOTE_CREATED
+  NOTE_ADDED
+}
+
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      Role     @default(ACCOUNT_MANAGER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  ownedSubscriptions Subscription[]             @relation("SubscriptionOwner")
+  collaborations     SubscriptionCollaborator[]
+  createdInvoices    Invoice[]                  @relation("InvoiceCreator")
+  historyEvents      InvoiceHistory[]           @relation("HistoryActor")
+  invoiceNotes       InvoiceNote[]
+  creditNotes        CreditNote[]               @relation("CreditNoteCreator")
+  alertDismissals    AlertDismissal[]
+}
+
+model Subscription {
+  id           String       @id @default(uuid())
+  customerName String
+  billingEmail String
+  planName     String
+  billingCycle BillingCycle
+  price        Decimal      @db.Decimal(12, 2)
+  startDate    DateTime     @db.Date
+  archivedAt   DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  ownerId String
+  owner   User   @relation("SubscriptionOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+
+  collaborators SubscriptionCollaborator[]
+  invoices      Invoice[]
+
+  @@index([ownerId])
+  @@index([archivedAt])
+  @@index([customerName])
+  @@index([billingEmail])
+}
+
+model SubscriptionCollaborator {
+  id             String   @id @default(uuid())
+  subscriptionId String
+  userId         String
+  createdAt      DateTime @default(now())
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([subscriptionId, userId])
+  @@index([userId])
+}
+
+model Invoice {
+  id            String        @id @default(uuid())
+  invoiceNumber String        @unique
+  periodStart   DateTime      @db.Date
+  periodEnd     DateTime      @db.Date
+  amount        Decimal       @db.Decimal(12, 2)
+  dueDate       DateTime      @db.Date
+  status        InvoiceStatus @default(DRAFT)
+  voidReason    String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  subscriptionId String
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+
+  createdById String
+  createdBy   User   @relation("InvoiceCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  creditNotes CreditNote[]
+  history     InvoiceHistory[]
+  notes       InvoiceNote[]
+  dismissals  AlertDismissal[]
+
+  @@unique([subscriptionId, periodStart, periodEnd])
+  @@index([status, dueDate])
+  @@index([createdAt])
+  @@index([subscriptionId])
+}
+
+model CreditNote {
+  id        String   @id @default(uuid())
+  amount    Decimal  @db.Decimal(12, 2)
+  reason    String
+  createdAt DateTime @default(now())
+
+  invoiceId String
+  invoice   Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  createdById String
+  createdBy   User   @relation("CreditNoteCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([invoiceId])
+}
+
+model InvoiceHistory {
+  id          String           @id @default(uuid())
+  eventType   HistoryEventType
+  oldStatus   InvoiceStatus?
+  newStatus   InvoiceStatus?
+  description String
+  metadata    Json?
+  createdAt   DateTime         @default(now())
+
+  invoiceId String
+  invoice   Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  actorId String
+  actor   User   @relation("HistoryActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([invoiceId, createdAt])
+}
+
+model InvoiceNote {
+  id        String   @id @default(uuid())
+  content   String
+  createdAt DateTime @default(now())
+
+  invoiceId String
+  invoice   Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([invoiceId, createdAt])
+}
+
+model AlertDismissal {
+  id               String   @id @default(uuid())
+  dismissedDueDate DateTime @db.Date
+  createdAt        DateTime @default(now())
+
+  invoiceId String
+  invoice   Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  dismissedById String
+  dismissedBy   User   @relation(fields: [dismissedById], references: [id], onDelete: Restrict)
+
+  @@unique([invoiceId, dismissedDueDate])
+  @@index([invoiceId])
+}
