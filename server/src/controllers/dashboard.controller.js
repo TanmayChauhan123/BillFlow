@@ -17,8 +17,12 @@ function getUtcWeekStart(date) {
   );
 }
 
-function toNumber(value) {
-  return Number(value || 0);
+function toCents(value) {
+  return Math.round(Number(value || 0) * 100);
+}
+
+function fromCents(value) {
+  return value / 100;
 }
 
 async function getDashboard(req, res, next) {
@@ -131,21 +135,27 @@ async function getDashboard(req, res, next) {
       (invoice) => invoice.dueDate < today,
     );
 
-    const revenueCollectedThisMonth = paidEvents
-      .filter(
-        (event) =>
-          event.createdAt >= monthStart && event.createdAt < nextMonthStart,
-      )
-      .reduce((total, event) => total + toNumber(event.invoice.amount), 0);
-
-    const receivables = issuedInvoices.reduce(
-      (total, invoice) => total + toNumber(invoice.amount),
-      0,
+    const revenueCollectedThisMonth = fromCents(
+      paidEvents
+        .filter(
+          (event) =>
+            event.createdAt >= monthStart && event.createdAt < nextMonthStart,
+        )
+        .reduce((total, event) => total + toCents(event.invoice.amount), 0),
     );
 
-    const overdueAmount = overdueInvoices.reduce(
-      (total, invoice) => total + toNumber(invoice.amount),
-      0,
+    const receivables = fromCents(
+      issuedInvoices.reduce(
+        (total, invoice) => total + toCents(invoice.amount),
+        0,
+      ),
+    );
+
+    const overdueAmount = fromCents(
+      overdueInvoices.reduce(
+        (total, invoice) => total + toCents(invoice.amount),
+        0,
+      ),
     );
 
     // Invoice status breakdown.
@@ -173,11 +183,16 @@ async function getDashboard(req, res, next) {
 
       const plan = planMap.get(planName);
       plan.invoiceCount += 1;
-      plan.totalAmount += toNumber(invoice.amount);
+      plan.totalAmount += toCents(invoice.amount);
 
       if (invoice.status === "PAID") {
-        plan.collectedAmount += toNumber(invoice.amount);
+        plan.collectedAmount += toCents(invoice.amount);
       }
+    }
+
+    for (const plan of planMap.values()) {
+      plan.totalAmount = fromCents(plan.totalAmount);
+      plan.collectedAmount = fromCents(plan.collectedAmount);
     }
 
     const planBreakdown = Array.from(planMap.values()).sort(
@@ -194,11 +209,14 @@ async function getDashboard(req, res, next) {
       const weekEnd = new Date(weekStart);
       weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
 
-      const amount = paidEvents
-        .filter(
-          (event) => event.createdAt >= weekStart && event.createdAt < weekEnd,
-        )
-        .reduce((total, event) => total + toNumber(event.invoice.amount), 0);
+      const amount = fromCents(
+        paidEvents
+          .filter(
+            (event) =>
+              event.createdAt >= weekStart && event.createdAt < weekEnd,
+          )
+          .reduce((total, event) => total + toCents(event.invoice.amount), 0),
+      );
 
       weeklyRevenue.push({
         weekStart: weekStart.toISOString().slice(0, 10),
@@ -211,7 +229,7 @@ async function getDashboard(req, res, next) {
       invoiceNumber: invoice.invoiceNumber,
       customerName: invoice.subscription.customerName,
       planName: invoice.subscription.planName,
-      amount: toNumber(invoice.amount),
+      amount: fromCents(toCents(invoice.amount)),
       status: invoice.status,
       dueDate: invoice.dueDate,
       createdAt: invoice.createdAt,

@@ -39,6 +39,9 @@ const creditNoteSchema = z.object({
   amount: moneySchema,
   reason: z.string().trim().min(3).max(500),
 });
+const invoiceNoteSchema = z.object({
+  content: z.string().trim().min(1).max(2000),
+});
 
 const dateOnly = (value) => new Date(`${value}T00:00:00.000Z`);
 
@@ -687,6 +690,66 @@ async function createCreditNote(req, res, next) {
     next(error);
   }
 }
+// POST /api/invoices/:id/notes
+async function addInvoiceNote(req, res, next) {
+  try {
+    const parsed = invoiceNoteSchema.safeParse(req.body);
+
+    if (!parsed.success) {
+      return res.status(400).json({
+        success: false,
+        message: parsed.error.issues[0].message,
+      });
+    }
+
+    const invoice = await findVisibleInvoice(req.params.id, req.user);
+
+    if (!invoice) {
+      return res.status(404).json({
+        success: false,
+        message: "Invoice not found or you do not have access.",
+      });
+    }
+
+    const note = await prisma.$transaction(async (tx) => {
+      const created = await tx.invoiceNote.create({
+        data: {
+          invoiceId: invoice.id,
+          authorId: req.user.id,
+          content: parsed.data.content,
+        },
+        include: {
+          author: {
+            select: { id: true, name: true },
+          },
+        },
+      });
+
+      await tx.invoiceHistory.create({
+        data: {
+          invoiceId: invoice.id,
+          actorId: req.user.id,
+          eventType: "NOTE_ADDED",
+          description: "An internal note was added to the invoice.",
+          metadata: {
+            noteId: created.id,
+            content: created.content,
+          },
+        },
+      });
+
+      return created;
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Invoice note added successfully.",
+      data: note,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
 
 
 module.exports = {
@@ -698,4 +761,5 @@ module.exports = {
   markInvoicePaid,
   voidInvoice,
   createCreditNote,
+  addInvoiceNote,
 };

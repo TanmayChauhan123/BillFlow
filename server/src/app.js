@@ -41,6 +41,7 @@ app.use("/api/dashboard", require("./routes/dashboard.routes"));
 app.use("/api/subscriptions", require("./routes/subscription.routes"));
 app.use("/api/invoices", require("./routes/invoice.routes"));
 app.use("/api/billing", require("./routes/billing.routes"));
+app.use("/api/alerts", require("./routes/alert.routes"));
 
 
 app.use((req, res) => {
