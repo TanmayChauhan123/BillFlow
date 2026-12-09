@@ -4,6 +4,7 @@ const { authenticate } = require("../middleware/auth");
 const { authorize } = require("../middleware/authorize");
 
 const {
+  getAccountManagers,
   getSubscriptions,
   getSubscriptionById,
   createSubscription,
@@ -20,6 +21,7 @@ router.use(authenticate);
 
 router.get("/", getSubscriptions);
 router.post("/", createSubscription);
+router.get("/account-managers", authorize("BILLING_ADMIN"), getAccountManagers);
 
 router.get("/:id", getSubscriptionById);
 router.patch("/:id", updateSubscription);

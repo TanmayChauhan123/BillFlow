@@ -4,15 +4,22 @@ import { CreditCard, LockKeyhole } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 export default function Login() {
-  const { user, login } = useAuth();
+  const { user, login, loading } = useAuth();
+
   const navigate = useNavigate();
 
-  const [email, setEmail] = useState("admin@billflow.demo");
-  const [password, setPassword] = useState("Admin@12345");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  if (user) return <Navigate to="/" replace />;
+  if (loading) {
+    return <div className="screen-center">Loading BillFlow...</div>;
+  }
+
+  if (user) {
+    return <Navigate to="/" replace />;
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();

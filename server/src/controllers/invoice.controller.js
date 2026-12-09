@@ -326,6 +326,7 @@ async function getInvoiceById(req, res, next) {
 }
 
 // PATCH /api/invoices/:id
+
 async function updateInvoice(req, res, next) {
   try {
     const parsed = updateInvoiceSchema.safeParse(req.body);
@@ -368,36 +369,44 @@ async function updateInvoice(req, res, next) {
     }
 
     const updateData = {};
-    if (parsed.data.amount !== undefined)
+
+    if (parsed.data.amount !== undefined) {
       updateData.amount = parsed.data.amount;
+    }
+
     if (parsed.data.dueDate !== undefined) {
       updateData.dueDate = dateOnly(parsed.data.dueDate);
     }
 
-    const updated = await prisma.$transaction(async (tx) => {
-      const result = await tx.invoice.update({
-        where: { id: invoice.id },
-        data: updateData,
-        include: invoiceInclude,
-      });
-
-      if (parsed.data.dueDate !== undefined) {
-        await tx.invoiceHistory.create({
-          data: {
-            invoiceId: invoice.id,
-            actorId: req.user.id,
-            eventType: "DUE_DATE_CHANGED",
-            description: `Due date changed to ${parsed.data.dueDate}.`,
-            metadata: {
-              oldDueDate: invoice.dueDate.toISOString().slice(0, 10),
-              newDueDate: parsed.data.dueDate,
-            },
-          },
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.invoice.update({
+          where: { id: invoice.id },
+          data: updateData,
         });
-      }
 
-      return result;
-    });
+        if (parsed.data.dueDate !== undefined) {
+          await tx.invoiceHistory.create({
+            data: {
+              invoiceId: invoice.id,
+              actorId: req.user.id,
+              eventType: "DUE_DATE_CHANGED",
+              description: `Due date changed to ${parsed.data.dueDate}.`,
+              metadata: {
+                oldDueDate: invoice.dueDate.toISOString().slice(0, 10),
+                newDueDate: parsed.data.dueDate,
+              },
+            },
+          });
+        }
+      },
+      {
+        maxWait: 10000,
+        timeout: 15000,
+      },
+    );
+
+    const updated = await findVisibleInvoice(invoice.id, req.user);
 
     return res.json({
       success: true,
@@ -492,26 +501,33 @@ async function markInvoicePaid(req, res, next) {
       });
     }
 
-    const updated = await prisma.$transaction(async (tx) => {
-      const result = await tx.invoice.update({
-        where: { id: invoice.id },
-        data: { status: "PAID" },
-        include: invoiceInclude,
-      });
+    // Keep the transaction small: update status and record history.
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.invoice.update({
+          where: { id: invoice.id },
+          data: { status: "PAID" },
+        });
 
-      await tx.invoiceHistory.create({
-        data: {
-          invoiceId: invoice.id,
-          actorId: req.user.id,
-          eventType: "STATUS_CHANGED",
-          oldStatus: "ISSUED",
-          newStatus: "PAID",
-          description: "Invoice marked as paid.",
-        },
-      });
+        await tx.invoiceHistory.create({
+          data: {
+            invoiceId: invoice.id,
+            actorId: req.user.id,
+            eventType: "STATUS_CHANGED",
+            oldStatus: "ISSUED",
+            newStatus: "PAID",
+            description: "Invoice marked as paid.",
+          },
+        });
+      },
+      {
+        maxWait: 10000,
+        timeout: 15000,
+      },
+    );
 
-      return result;
-    });
+    // Fetch related data after the transaction commits.
+    const updated = await findVisibleInvoice(invoice.id, req.user);
 
     return res.json({
       success: true,
@@ -522,7 +538,6 @@ async function markInvoicePaid(req, res, next) {
     next(error);
   }
 }
-
 
 // PATCH /api/invoices/:id/void
 async function voidInvoice(req, res, next) {
@@ -646,7 +661,8 @@ async function createCreditNote(req, res, next) {
     if (requestedAmount > remainingAmount) {
       return res.status(400).json({
         success: false,
-        message: "Credit note amount cannot exceed the remaining invoice amount.",
+        message:
+          "Credit note amount cannot exceed the remaining invoice amount.",
       });
     }
 
@@ -750,7 +766,6 @@ async function addInvoiceNote(req, res, next) {
     next(error);
   }
 }
-
 
 module.exports = {
   createInvoice,

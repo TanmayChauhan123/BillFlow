@@ -74,6 +74,31 @@ function canEditSubscription(subscription, user) {
 }
 
 // GET /api/subscriptions
+// GET /api/subscriptions/account-managers
+async function getAccountManagers(req, res, next) {
+  try {
+    const accountManagers = await prisma.user.findMany({
+      where: {
+        role: "ACCOUNT_MANAGER",
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+      },
+      orderBy: {
+        name: "asc",
+      },
+    });
+
+    return res.json({
+      success: true,
+      data: accountManagers,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
 async function getSubscriptions(req, res, next) {
   try {
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
@@ -473,6 +498,7 @@ async function updateCollaborators(req, res, next) {
 }
 
 module.exports = {
+  getAccountManagers,
   getSubscriptions,
   getSubscriptionById,
   createSubscription,

@@ -3,7 +3,11 @@ import { AuthProvider } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
-
+import Subscriptions from "./pages/Subscriptions";
+import Invoices from "./pages/Invoices";
+import InvoiceDetails from "./pages/InvoiceDetails";
+import SubscriptionDetails from "./pages/SubscriptionDetails";
+import Alerts from "./pages/Alerts";
 export default function App() {
   return (
     <BrowserRouter>
@@ -13,6 +17,14 @@ export default function App() {
 
           <Route element={<ProtectedRoute />}>
             <Route path="/" element={<Dashboard />} />
+            <Route
+              path="/subscriptions/:id"
+              element={<SubscriptionDetails />}
+            />
+            <Route path="/subscriptions" element={<Subscriptions />} />
+            <Route path="/invoices/:id" element={<InvoiceDetails />} />
+            <Route path="/invoices" element={<Invoices />} />
+            <Route path="/alerts" element={<Alerts />} />
           </Route>
 
           <Route path="*" element={<Login />} />
